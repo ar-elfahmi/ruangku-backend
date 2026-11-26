@@ -8,8 +8,6 @@
 //  1. docker compose up -d
 //  2. set TEST_* (TEST_MONGO_URI, TEST_MONGO_DB=ruangku_test, dst.)
 //  3. go test -tags integration ./app/repository -count=1
-//
-// Tanpa variabel TEST_* test ini otomatis di-skip (testutil.Require).
 package repository_test
 
 import (
