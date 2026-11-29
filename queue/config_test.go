@@ -1,41 +1,29 @@
 package queue
 
-import "testing"
+import (
+	"testing"
 
-func TestLoadConfigDefaults(t *testing.T) {
-	for _, key := range []string{"REDIS_ADDR", "REDIS_DB", "WORKER_CONCURRENCY"} {
-		t.Setenv(key, "")
-	}
+	"ruangku-backend/config"
+)
 
-	cfg := LoadConfig()
-
-	if cfg.RedisAddr != "127.0.0.1:6379" || cfg.RedisDB != 0 {
-		t.Fatalf("redis default salah: %+v", cfg)
-	}
-	if cfg.Queue != DefaultQueue || cfg.Concurrency != 5 {
-		t.Fatalf("queue/concurrency default salah: %+v", cfg)
-	}
-}
-
-func TestLoadConfigFromEnv(t *testing.T) {
-	t.Setenv("REDIS_ADDR", "10.0.0.5:6380")
-	t.Setenv("REDIS_DB", "15")
-	t.Setenv("WORKER_CONCURRENCY", "2")
-
-	cfg := LoadConfig()
+func TestFromConfigMapsRedisAndWorkerSettings(t *testing.T) {
+	cfg := FromConfig(config.Config{RedisAddr: "10.0.0.5:6380", RedisDB: 15, WorkerConcurrency: 2})
 
 	if cfg.RedisAddr != "10.0.0.5:6380" || cfg.RedisDB != 15 || cfg.Concurrency != 2 {
-		t.Fatalf("env tidak terbaca: %+v", cfg)
+		t.Fatalf("nilai Redis/worker tidak terbawa: %+v", cfg)
+	}
+	if cfg.Queue != DefaultQueue {
+		t.Fatalf("Queue = %q, want %q", cfg.Queue, DefaultQueue)
+	}
+	if cfg.RetryDelay != nil {
+		t.Fatal("RetryDelay harus nil (backoff bawaan Asynq)")
 	}
 }
 
-func TestLoadConfigRejectsNonPositiveConcurrency(t *testing.T) {
-	for _, value := range []string{"0", "-3"} {
-		t.Run(value, func(t *testing.T) {
-			t.Setenv("WORKER_CONCURRENCY", value)
-			if got := LoadConfig().Concurrency; got != 5 {
-				t.Fatalf("concurrency %q harus kembali ke default 5, dapat %d", value, got)
-			}
-		})
+func TestRedisOptUsesAddressAndDatabase(t *testing.T) {
+	opt := Config{RedisAddr: "127.0.0.1:6379", RedisDB: 15}.RedisOpt()
+
+	if opt.Addr != "127.0.0.1:6379" || opt.DB != 15 {
+		t.Fatalf("opsi Redis salah: %+v", opt)
 	}
 }

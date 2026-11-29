@@ -5,16 +5,12 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"ruangku-backend/config"
 )
-
-const defaultDBURL = "postgres://ruangku:ruangku@localhost:5432/ruangku?sslmode=disable"
 
 // NewPool membuka connection pool ke PostgreSQL dan memastikan database
 // bisa dihubungi sebelum dikembalikan.
-func NewPool(ctx context.Context) (*pgxpool.Pool, error) {
-	pool, err := pgxpool.New(ctx, config.GetEnv("DB_URL", defaultDBURL))
+func NewPool(ctx context.Context, connectionString string) (*pgxpool.Pool, error) {
+	pool, err := pgxpool.New(ctx, connectionString)
 	if err != nil {
 		return nil, fmt.Errorf("membuat pool database: %w", err)
 	}

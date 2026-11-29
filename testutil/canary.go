@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"ruangku-backend/config"
 	"testing"
 	"time"
 
@@ -20,17 +19,17 @@ import (
 //
 // Batasan: satu user canary tetap bisa tertulis ke database yang salah bila
 // API salah konfigurasi. Canary hanya mengurangi risiko, bukan menghapusnya.
-func Canary(t testing.TB, env config.Env) {
+func Canary(t testing.TB, env Env) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
 	email := Unique("canary") + "@example.test"
-	if err := registerCanary(ctx, env.TestApiUrl, email, "rahasia123"); err != nil {
-		t.Fatalf("canary: API test tidak siap di %s: %v", env.TestApiUrl, err)
+	if err := registerCanary(ctx, env.APIURL, email, "rahasia123"); err != nil {
+		t.Fatalf("canary: API test tidak siap di %s: %v", env.APIURL, err)
 	}
 
-	conn, err := pgx.Connect(ctx, env.TestDbUrl)
+	conn, err := pgx.Connect(ctx, env.DBURL)
 	if err != nil {
 		t.Fatalf("canary: tidak bisa terhubung ke TEST_DB_URL: %v", err)
 	}
@@ -42,7 +41,7 @@ func Canary(t testing.TB, env config.Env) {
 		t.Fatalf("canary: query ke TEST_DB_URL gagal: %v", err)
 	}
 	if !found {
-		t.Fatalf("canary: user %s tidak ada di database test; API tidak berjalan dengan konfigurasi test (DB_URL, REDIS_DB, MONGO_DB)", email)
+		t.Fatalf("canary: user %s tidak ada di database test; API tidak berjalan dengan konfigurasi test (jalankan dengan APP_ENV=test)", email)
 	}
 }
 
