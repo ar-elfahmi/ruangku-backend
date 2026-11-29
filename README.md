@@ -184,7 +184,7 @@ Untuk mengosongkan database dan menjalankan ulang skema: `docker compose down -v
 | `DB_URL` | `postgres://ruangku:ruangku@localhost:5432/ruangku?sslmode=disable` | Koneksi PostgreSQL |
 | `JWT_SECRET` | minimal 32 karakter | Kunci penandatangan token. Aplikasi menolak start bila lebih pendek. |
 | `JWT_TTL_MINUTES` | `60` | Masa berlaku token |
-| `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | lihat `.env.example` | Akun admin awal |
+| `TEST_ADMIN_NAME`, `TEST_ADMIN_EMAIL`, `TEST_ADMIN_PASSWORD` | lihat `.env.example` | Akun admin untuk testing |
 
 ### Akun admin bawaan
 

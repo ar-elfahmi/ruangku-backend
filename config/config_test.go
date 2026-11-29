@@ -12,7 +12,6 @@ import (
 var configEnvKeys = []string{
 	"APP_ENV", "APP_PORT", "APP_TIMEZONE", "DB_URL",
 	"JWT_SECRET", "JWT_TTL_MINUTES", "JWT_REFRESH_SECRET", "JWT_REFRESH_TTL_HOURS",
-	"ADMIN_NAME", "ADMIN_EMAIL", "ADMIN_PASSWORD",
 	"REDIS_ADDR", "REDIS_DB", "MONGO_URI", "MONGO_DB", "WORKER_CONCURRENCY",
 	"TEST_API_URL", "TEST_DB_URL", "TEST_REDIS_ADDR", "TEST_REDIS_DB",
 	"TEST_MONGO_URI", "TEST_MONGO_DB",
@@ -54,12 +53,10 @@ func validTestEnv() map[string]string {
 		"TEST_ADMIN_PASSWORD": "test-password",
 
 		// Nilai development yang tidak boleh terpakai di mode test.
-		"APP_PORT":       "9000",
-		"DB_URL":         "postgres://u:p@localhost:5432/ruangku?sslmode=disable",
-		"REDIS_DB":       "3",
-		"MONGO_DB":       "ruangku",
-		"ADMIN_EMAIL":    "admin@dev.local",
-		"ADMIN_PASSWORD": "dev-password",
+		"APP_PORT": "9000",
+		"DB_URL":   "postgres://u:p@localhost:5432/ruangku?sslmode=disable",
+		"REDIS_DB": "3",
+		"MONGO_DB": "ruangku",
 	}
 }
 
@@ -104,9 +101,6 @@ func TestLoadDevReadsRealVariablesAndIgnoresTestOnes(t *testing.T) {
 		"REDIS_DB":           "2",
 		"MONGO_URI":          "mongodb://dev:27017",
 		"MONGO_DB":           "ruangku",
-		"ADMIN_NAME":         "Admin",
-		"ADMIN_EMAIL":        "admin@dev.local",
-		"ADMIN_PASSWORD":     "dev-password",
 		"WORKER_CONCURRENCY": "3",
 		"TEST_DB_URL":        "postgres://u:p@localhost:5432/ruangku_test?sslmode=disable",
 		"TEST_REDIS_DB":      "15",
@@ -121,7 +115,7 @@ func TestLoadDevReadsRealVariablesAndIgnoresTestOnes(t *testing.T) {
 	if cfg.DBURL != "postgres://u:p@localhost:5432/ruangku?sslmode=disable" || cfg.RedisDB != 2 {
 		t.Fatalf("mode dev harus memakai variabel biasa: %+v", cfg)
 	}
-	if cfg.AppPort != 9000 || cfg.WorkerConcurrency != 3 || cfg.AdminEmail != "admin@dev.local" {
+	if cfg.AppPort != 9000 || cfg.WorkerConcurrency != 3 || cfg.AdminEmail != "admin-test@example.test" {
 		t.Fatalf("variabel biasa tidak terbaca: %+v", cfg)
 	}
 }
@@ -275,13 +269,33 @@ func TestValidateAPI(t *testing.T) {
 		if !errors.Is(err, ErrNotConfigured) {
 			t.Fatalf("harus ErrNotConfigured, dapat %v", err)
 		}
-		for _, name := range []string{"DB_URL", "JWT_SECRET", "JWT_REFRESH_SECRET", "ADMIN_EMAIL", "REDIS_ADDR", "MONGO_URI"} {
+		for _, name := range []string{"DB_URL", "JWT_SECRET", "JWT_REFRESH_SECRET", "REDIS_ADDR", "MONGO_URI"} {
 			if !strings.Contains(err.Error(), name) {
 				t.Errorf("pesan harus menyebut %s: %v", name, err)
 			}
 		}
 		if strings.Contains(err.Error(), "TEST_") {
 			t.Errorf("mode dev tidak boleh menyebut TEST_*: %v", err)
+		}
+	})
+
+	t.Run("admin opsional di dev", func(t *testing.T) {
+		cfg := fullAPIConfig(ModeDev, 8080)
+		cfg.AdminName, cfg.AdminEmail, cfg.AdminPassword = "", "", ""
+
+		if err := cfg.ValidateAPI(); err != nil {
+			t.Fatalf("dev tanpa TEST_ADMIN_* harus lolos: %v", err)
+		}
+	})
+
+	t.Run("admin wajib di test", func(t *testing.T) {
+		cfg := fullAPIConfig(ModeTest, 8081)
+		cfg.AdminEmail, cfg.AdminPassword = "", ""
+
+		err := cfg.ValidateAPI()
+
+		if !errors.Is(err, ErrNotConfigured) || !strings.Contains(err.Error(), "TEST_ADMIN_EMAIL") {
+			t.Fatalf("harus menyebut TEST_ADMIN_EMAIL, dapat %v", err)
 		}
 	})
 
