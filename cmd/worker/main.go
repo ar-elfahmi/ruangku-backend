@@ -22,19 +22,22 @@ func main() {
 }
 
 func run() error {
-	config.LoadEnv()
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	if err := cfg.ValidateWorker(); err != nil {
+		return err
+	}
+	log.Printf("konfigurasi: mode=%s redis_db=%d mongo_db=%s", cfg.Mode, cfg.RedisDB, cfg.MongoDB)
 
-	loc, err := time.LoadLocation(config.GetEnv("APP_TIMEZONE", "Asia/Jakarta"))
+	loc, err := time.LoadLocation(cfg.AppTimezone)
 	if err != nil {
 		return err
 	}
 	time.Local = loc
 
-	mongoDB, err := database.NewMongo(
-		context.Background(),
-		config.GetEnv("MONGO_URI", "mongodb://127.0.0.1:27017"),
-		config.GetEnv("MONGO_DB", "ruangku"),
-	)
+	mongoDB, err := database.NewMongo(context.Background(), cfg.MongoURI, cfg.MongoDB)
 	if err != nil {
 		return err
 	}
@@ -44,7 +47,7 @@ func run() error {
 		return err
 	}
 
-	worker := queue.NewWorker(queue.LoadConfig(), store)
+	worker := queue.NewWorker(queue.FromConfig(cfg), store)
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)

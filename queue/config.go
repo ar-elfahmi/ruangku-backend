@@ -9,9 +9,6 @@ import (
 const (
 	// DefaultQueue adalah nama antrean untuk task notifikasi.
 	DefaultQueue = "notifications"
-
-	defaultRedisAddr   = "127.0.0.1:6379"
-	defaultConcurrency = 5
 )
 
 // Config dipakai bersama oleh producer (API) dan worker. Test memakai Queue
@@ -28,18 +25,15 @@ type Config struct {
 	RetryDelay asynq.RetryDelayFunc
 }
 
-// LoadConfig membaca REDIS_ADDR, REDIS_DB, dan WORKER_CONCURRENCY lewat
-// config.GetEnv. Concurrency yang nol atau negatif kembali ke default.
-func LoadConfig() Config {
-	concurrency := config.GetEnvInt("WORKER_CONCURRENCY", defaultConcurrency)
-	if concurrency < 1 {
-		concurrency = defaultConcurrency
-	}
+// FromConfig membuat Config queue dari konfigurasi aplikasi. Membaca
+// environment hanya dilakukan oleh config.Load, jadi API, worker, dan test
+// memakai nilai Redis yang sama persis dengan mode yang sedang aktif.
+func FromConfig(cfg config.Config) Config {
 	return Config{
-		RedisAddr:   config.GetEnv("REDIS_ADDR", defaultRedisAddr),
-		RedisDB:     config.GetEnvInt("REDIS_DB", 0),
+		RedisAddr:   cfg.RedisAddr,
+		RedisDB:     cfg.RedisDB,
 		Queue:       DefaultQueue,
-		Concurrency: concurrency,
+		Concurrency: cfg.WorkerConcurrency,
 	}
 }
 

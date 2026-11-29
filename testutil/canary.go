@@ -41,7 +41,7 @@ func Canary(t testing.TB, env Env) {
 		t.Fatalf("canary: query ke TEST_DB_URL gagal: %v", err)
 	}
 	if !found {
-		t.Fatalf("canary: user %s tidak ada di database test; API tidak berjalan dengan konfigurasi test (DB_URL, REDIS_DB, MONGO_DB)", email)
+		t.Fatalf("canary: user %s tidak ada di database test; API tidak berjalan dengan konfigurasi test (jalankan dengan APP_ENV=test)", email)
 	}
 }
 

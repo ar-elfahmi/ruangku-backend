@@ -45,9 +45,7 @@ func workerConfig(cfg Config) asynq.Config {
 		queueName = DefaultQueue
 	}
 	concurrency := cfg.Concurrency
-	if concurrency < 1 {
-		concurrency = defaultConcurrency
-	}
+
 	return asynq.Config{
 		Concurrency:    concurrency,
 		Queues:         map[string]int{queueName: 1},

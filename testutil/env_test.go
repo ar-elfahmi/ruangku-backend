@@ -2,6 +2,8 @@ package testutil
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -64,5 +66,60 @@ func TestLoadEnvRefusesUnsafeTarget(t *testing.T) {
 				t.Fatalf("harus ErrUnsafeTarget, dapat %v", err)
 			}
 		})
+	}
+}
+
+func TestFromEnvironmentLoadsTestVariablesFromDotEnv(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dotenv := ""
+	for key, value := range validVars() {
+		t.Setenv(key, "") // memulihkan kondisi semula saat test selesai
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatal(err)
+		}
+		dotenv += key + "=" + value + "\n"
+	}
+	if err := os.WriteFile(filepath.Join(root, ".env"), []byte(dotenv), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pkgDir := filepath.Join(root, "app", "service")
+	if err := os.MkdirAll(pkgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(pkgDir) // go test berjalan di folder paket, bukan di root repo
+
+	env, err := FromEnvironment()
+	if err != nil {
+		t.Fatalf("TEST_* dari .env harus terbaca: %v", err)
+	}
+	if env.MongoDB != "ruangku_test" || env.RedisDB != 15 {
+		t.Fatalf("hasil parse salah: %+v", env)
+	}
+}
+
+func TestFromEnvironmentTerminalValueBeatsDotEnv(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for key, value := range validVars() {
+		t.Setenv(key, value)
+	}
+	// .env mencoba mengarahkan ke database dev; nilai terminal harus menang.
+	dotenv := "TEST_MONGO_DB=ruangku\nTEST_REDIS_DB=0\n"
+	if err := os.WriteFile(filepath.Join(root, ".env"), []byte(dotenv), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+
+	env, err := FromEnvironment()
+	if err != nil {
+		t.Fatalf("nilai terminal yang valid harus dipakai: %v", err)
+	}
+	if env.MongoDB != "ruangku_test" || env.RedisDB != 15 {
+		t.Fatalf(".env tidak boleh menimpa terminal: %+v", env)
 	}
 }

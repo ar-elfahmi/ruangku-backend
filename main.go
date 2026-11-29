@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 	_ "time/tzdata"
@@ -28,26 +29,31 @@ func main() {
 }
 
 func run() error {
-	config.LoadEnv()
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	if err := cfg.ValidateAPI(); err != nil {
+		return err
+	}
+	log.Printf("konfigurasi: mode=%s port=%d", cfg.Mode, cfg.AppPort)
 
-	loc, err := time.LoadLocation(config.GetEnv("APP_TIMEZONE", "Asia/Jakarta"))
+	loc, err := time.LoadLocation(cfg.AppTimezone)
 	if err != nil {
 		return err
 	}
 	time.Local = loc
 
-	secret := config.GetEnv("JWT_SECRET", "")
-	refreshSecret := config.GetEnv("JWT_REFRESH_SECRET", "")
-	if err := helper.ValidateJWTSecrets(secret, refreshSecret); err != nil {
+	if err := helper.ValidateJWTSecrets(cfg.JWTSecret, cfg.JWTRefreshSecret); err != nil {
 		return err
 	}
-	jwtManager := helper.NewJWTManager(secret, time.Duration(config.GetEnvInt("JWT_TTL_MINUTES", 15))*time.Minute)
+	jwtManager := helper.NewJWTManager(cfg.JWTSecret, time.Duration(cfg.JWTTTLMinutes)*time.Minute)
 	refreshManager := helper.NewRefreshJWTManager(
-		refreshSecret,
-		time.Duration(config.GetEnvInt("JWT_REFRESH_TTL_HOURS", 168))*time.Hour,
+		cfg.JWTRefreshSecret,
+		time.Duration(cfg.JWTRefreshTTLHours)*time.Hour,
 	)
 
-	pool, err := database.NewPool(context.Background())
+	pool, err := database.NewPool(context.Background(), cfg.DBURL)
 	if err != nil {
 		return err
 	}
@@ -55,14 +61,14 @@ func run() error {
 
 	mongoDB, err := database.NewMongo(
 		context.Background(),
-		config.GetEnv("MONGO_URI", "mongodb://127.0.0.1:27017"),
-		config.GetEnv("MONGO_DB", "ruangku"),
+		cfg.MongoURI,
+		cfg.MongoDB,
 	)
 	if err != nil {
 		return err
 	}
 
-	producer := queue.NewProducer(queue.LoadConfig())
+	producer := queue.NewProducer(queue.FromConfig(cfg))
 	defer producer.Close()
 
 	txManager := repository.NewTxManager(pool)
@@ -91,9 +97,9 @@ func run() error {
 
 	err = authService.EnsureAdmin(
 		context.Background(),
-		config.GetEnv("ADMIN_NAME", "Admin"),
-		config.GetEnv("ADMIN_EMAIL", ""),
-		config.GetEnv("ADMIN_PASSWORD", ""),
+		cfg.AdminName,
+		cfg.AdminEmail,
+		cfg.AdminPassword,
 	)
 	if err != nil {
 		return err
@@ -114,7 +120,7 @@ func run() error {
 
 	serverErr := make(chan error, 1)
 	go func() {
-		serverErr <- app.Listen(":" + config.GetEnv("APP_PORT", "8080"))
+		serverErr <- app.Listen(":" + strconv.Itoa(cfg.AppPort))
 	}()
 
 	stop := make(chan os.Signal, 1)
