@@ -238,6 +238,8 @@ go test -run TestSwaggerCoversEveryRoute ./...
 
 Prasyarat: Go 1.26, Docker, dan PowerShell (`pwsh` di Linux/macOS) untuk `scripts/migrate.ps1`. API memeriksa koneksi PostgreSQL dan MongoDB saat start; Redis dipakai untuk antrean, jadi ketiga container harus aktif sebelum API dan worker dijalankan.
 
+Pastikan source sudah terbaru sebelum mulai: `git switch main` lalu `git pull`.
+
 Urutan dari awal:
 
 1. Siapkan berkas environment.
@@ -279,7 +281,7 @@ Urutan dari awal:
    .\scripts\migrate.ps1
    ```
 
-   Di Linux/macOS: `pwsh ./scripts/migrate.ps1`. Skrip ini tidak pernah men-drop data. Pada database lama yang dibuat oleh mount `initdb`, skrip memverifikasi struktur `001` lalu mencatatnya sebagai baseline sebelum menerapkan `002`.
+   Di Linux/macOS: `pwsh ./scripts/migrate.ps1`. Parameter yang tersedia: `-Database` (bawaan `ruangku`), `-MigrationsDir` (bawaan `migrations`), dan `-CreateDatabase` (membuat database bila belum ada). Tidak ada parameter yang men-drop data. Pada database lama yang dibuat oleh mount `initdb`, skrip memverifikasi struktur `001` lalu mencatatnya sebagai baseline sebelum menerapkan `002`.
 
 4. Unduh dependensi bila perlu, lalu jalankan API dan worker di dua terminal terpisah.
 
@@ -304,9 +306,10 @@ Urutan dari awal:
 
 - Status container: `docker compose ps`.
 - Status satu container: `docker inspect --format "{{.State.Health.Status}}" ruangku-postgres` (atau `ruangku-redis`, `ruangku-mongo`).
+- Cek per layanan: `docker compose exec postgres pg_isready -U ruangku -d ruangku`, `docker compose exec redis redis-cli ping` (jawaban `PONG`), dan `docker compose exec mongo mongosh --quiet --eval "db.adminCommand('ping')"`.
 - Log container: `docker compose logs -f --tail 100 postgres` (atau `redis`, `mongo`).
 - Log API dan worker tampil di terminal masing-masing.
-- Berhenti tanpa menghapus data: `Ctrl+C` di terminal API dan worker, lalu `docker compose stop` (container tetap ada) atau `docker compose down` (container dan network dihapus, **volume tetap**).
+- Berhenti tanpa menghapus data: `Ctrl+C` di terminal API dan worker. Worker menyelesaikan tugas yang sedang berjalan lalu berhenti. Setelah itu jalankan `docker compose stop` (container tetap ada) atau `docker compose down` (container dan network dihapus, **volume tetap**).
 - Jangan memakai `docker compose down -v` atau `docker volume rm` sebagai prosedur setup/update karena keduanya menghapus volume.
 
 ### Variabel environment
@@ -394,7 +397,7 @@ docker compose exec postgres psql -U ruangku -d postgres -c "CREATE DATABASE rua
 .\scripts\migrate.ps1 -Database ruangku_test
 ```
 
-Isi blok `TEST_*` di `.env`. Lalu jalankan API test dan worker test di dua terminal:
+Isi blok `TEST_*` di `.env`. Variabel yang diset di terminal menang atas isi `.env`, jadi nilai test juga bisa diberikan lewat `$env:` tanpa mengubah berkas. Lalu jalankan API test dan worker test di dua terminal:
 
 ```powershell
 $env:APP_ENV="test"
