@@ -101,7 +101,7 @@ Content-Type: application/json
   "password": "rahasia123"
 }
 
-### Setup R2: Login Rina → 200 (dapat access_token DAN refresh_token)
+### AU-09 login returns a refresh token → 200 (cek data.refresh_token tidak kosong)
 # @name loginRefresh
 POST {{baseUrl}}/auth/login
 Content-Type: application/json
@@ -110,9 +110,6 @@ Content-Type: application/json
   "email": "rina.refresh@kampus.ac.id",
   "password": "rahasia123"
 }
-
-### AU-09 login returns a refresh token → 200 (cek data.refresh_token tidak kosong)
-# (pakai respons loginRefresh di atas)
 
 ### AU-10 refresh with the token → 200 (dapat pasangan baru)
 # @name refreshOnce
