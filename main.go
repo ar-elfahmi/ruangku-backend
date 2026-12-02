@@ -68,7 +68,11 @@ func run() error {
 		return err
 	}
 
-	producer := queue.NewProducer(queue.FromConfig(cfg))
+	producer := queue.NewProducer(queue.Config{
+		RedisAddr: cfg.RedisAddr,
+		RedisDB:   cfg.RedisDB,
+		Queue:     queue.DefaultQueue,
+	})
 	defer producer.Close()
 
 	txManager := repository.NewTxManager(pool)

@@ -4,6 +4,7 @@ package queue
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -14,6 +15,16 @@ import (
 	"ruangku-backend/app/repository"
 	"ruangku-backend/testutil"
 )
+
+// redisOpt dan taskID sengaja ditulis ulang di test, bukan dipakai dari kode
+// produksi: bila format Task ID atau koneksi Redis berubah, test ini gagal.
+func redisOpt(cfg Config) asynq.RedisClientOpt {
+	return asynq.RedisClientOpt{Addr: cfg.RedisAddr, DB: cfg.RedisDB}
+}
+
+func taskID(bookingID int, status string) string {
+	return fmt.Sprintf("booking-%d-%s", bookingID, status)
+}
 
 // switchableStore meniru penyimpanan notifikasi yang bisa dimatikan dan
 // dinyalakan lagi, dengan perilaku unik (booking_id, status) seperti MongoDB.
@@ -99,9 +110,9 @@ func TestWorkerStoppedTaskWaitsInRedisThenProcessedOnce(t *testing.T) {
 
 	enqueue(t, cfg, event)
 
-	inspector := asynq.NewInspector(cfg.RedisOpt())
+	inspector := asynq.NewInspector(redisOpt(cfg))
 	defer inspector.Close()
-	info, err := inspector.GetTaskInfo(cfg.Queue, TaskID(event.BookingID, event.Status))
+	info, err := inspector.GetTaskInfo(cfg.Queue, taskID(event.BookingID, event.Status))
 	if err != nil {
 		t.Fatalf("task tidak ditemukan di Redis: %v", err)
 	}
@@ -131,15 +142,15 @@ func TestWorkerStoreDownRetriesThenProcessedOnce(t *testing.T) {
 	cfg.RetryDelay = func(n int, err error, task *asynq.Task) time.Duration { return 300 * time.Millisecond }
 	store := &switchableStore{failing: true}
 	event := integrationEvent()
-	taskID := TaskID(event.BookingID, event.Status)
+	id := taskID(event.BookingID, event.Status)
 
 	enqueue(t, cfg, event)
 	startWorker(t, cfg, store)
 
-	inspector := asynq.NewInspector(cfg.RedisOpt())
+	inspector := asynq.NewInspector(redisOpt(cfg))
 	defer inspector.Close()
 	testutil.WaitFor(t, testutil.DefaultWait, testutil.DefaultInterval, func() bool {
-		info, err := inspector.GetTaskInfo(cfg.Queue, taskID)
+		info, err := inspector.GetTaskInfo(cfg.Queue, id)
 		return err == nil && info.Retried >= 1
 	}, "task gagal dan masuk retry saat penyimpanan mati")
 	if store.count() != 0 {

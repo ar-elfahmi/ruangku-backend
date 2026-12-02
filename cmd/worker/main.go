@@ -47,7 +47,14 @@ func run() error {
 		return err
 	}
 
-	worker := queue.NewWorker(queue.FromConfig(cfg), store)
+	workerConfig := queue.Config{
+		RedisAddr:   cfg.RedisAddr,
+		RedisDB:     cfg.RedisDB,
+		Queue:       queue.DefaultQueue,
+		Concurrency: cfg.WorkerConcurrency,
+	}
+
+	worker := queue.NewWorker(workerConfig, store)
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
