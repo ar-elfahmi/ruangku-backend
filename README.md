@@ -6,9 +6,9 @@ Notifikasi dibuat secara asinkron: API menulis tugas ke Redis, lalu worker terpi
 
 Proyek ini dikembangkan oleh **Kelompok 3 (Kelas TI-C2)**, D4 Teknik Informatika, Fakultas Vokasi, Universitas Airlangga (2026) untuk mata kuliah Pemrograman Backend Lanjut.
 
-## Peran
+## Roles
 
-| Peran | Hak akses |
+| Role | Privileges |
 |---|---|
 | `peminjam` | Mendaftar sendiri. Melihat ruang dan jadwal ketersediaan, mengajukan peminjaman, membatalkan peminjaman miliknya, serta melihat riwayat dan notifikasi miliknya. |
 | `pengelola` | Menyetujui atau menolak peminjaman, melihat semua peminjaman dengan filter, dan melihat log status peminjaman. |
@@ -30,7 +30,7 @@ Akun yang baru mendaftar selalu berperan `peminjam`, dan peran tersebut hanya da
 
 > **Di luar ruang lingkup:** antrean peminjam berdasarkan urutan datang (*waitlist*), cache ketersediaan, *rate limiter*, pola *outbox* untuk pemulihan notifikasi yang hilang saat enqueue, *denylist* access token, pagination daftar, dan antarmuka pengguna (UI).
 
-## Teknologi
+## Tech Stack
 
 | Komponen | Pilihan | Kegunaan |
 |---|---|---|
@@ -65,7 +65,7 @@ Mekanisme kunci pada sistem:
 2. **Notifikasi asinkron & idempoten:** Tugas dikirim setelah transaksi PostgreSQL commit dengan ID `booking-{id}-{status}`. MongoDB memiliki index unik `(booking_id, status)` sehingga pengiriman ulang tidak membuat duplikat. Worker mengulang hingga 5 kali dengan backoff jika MongoDB belum siap, atau langsung `SkipRetry` jika payload rusak/status tidak dikenal.
 3. **Autentikasi & rotasi refresh token:** Access token berlaku singkat (15 menit) dan refresh token (7 hari) bersifat sekali pakai dalam satu keluarga token (`refresh_families`). Pemakaian ulang token yang sudah dipakai mencabut seluruh keluarga token; saat refresh, role dan email selalu diambil ulang dari database.
 
-## Struktur Proyek
+## Project Structure
 
 Arsitekturnya memakai pendekatan *Clean Architecture* tanpa lapisan controller/handler terpisah: method pada `app/service` menerima `*fiber.Ctx` dan langsung didaftarkan sebagai endpoint.
 
@@ -92,7 +92,7 @@ http/                         berkas uji manual REST Client (.http)
 
 ## Desain Database
 
-Skema PostgreSQL ada di `migrations/`. Migrasi hanya dijalankan oleh `scripts/migrate.ps1`; container tidak lagi menjalankan berkas migrasi secara otomatis saat volume dibuat.
+Schema PostgreSQL ada di `migrations/`. Migration hanya di-execute oleh `scripts/migrate.ps1`; container tidak lagi menjalankan file migration secara otomatis saat volume dibuat.
 
 ```mermaid
 erDiagram
@@ -180,7 +180,7 @@ Perubahan lain ditolak dengan `409`. Setiap perubahan yang berhasil menghasilkan
 
 ## Daftar Endpoint
 
-Semua endpoint berada di bawah `/api/v1`. Endpoint selain `/health`, `/auth/register`, `/auth/login`, dan `/auth/refresh` membutuhkan header `Authorization: Bearer <access_token>`.
+Semua endpoint di-prefix dengan `/api/v1`. Endpoint selain `/health`, `/auth/register`, `/auth/login`, dan `/auth/refresh` membutuhkan header `Authorization: Bearer <access_token>`.
 
 | Method | Path | Akses | Fungsi |
 |---|---|---|---|
@@ -258,9 +258,9 @@ Jalankan API, lalu buka:
 http://localhost:8080/api/v1/swagger/index.html
 ```
 
-Untuk endpoint yang membutuhkan autentikasi, klik **Authorize** lalu isi access token dari response login.
+Untuk endpoint yang membutuhkan authentication, klik **Authorize** lalu isi access token dari response login.
 
-Berkas hasil generate ada di `apidocs/` (`docs.go`, `swagger.json`, `swagger.yaml`) dan ikut di-commit. Jangan mengeditnya manual; ubah anotasi pada method service atau `swagger_info.go`, lalu generate ulang:
+File hasil generate ada di `apidocs/` (`docs.go`, `swagger.json`, `swagger.yaml`) dan ikut di-commit. Jangan mengeditnya manual; ubah anotasi pada method service atau `swagger_info.go`, lalu generate ulang:
 
 ```bash
 go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g swagger_info.go -o apidocs --outputTypes go,json,yaml
@@ -274,11 +274,9 @@ go test -run TestSwaggerCoversEveryRoute ./...
 
 ## Cara Menjalankan
 
-Prasyarat: Go 1.26, Docker, dan PowerShell (`pwsh` di Linux/macOS) untuk `scripts/migrate.ps1`. API memeriksa koneksi PostgreSQL dan MongoDB saat start; Redis dipakai untuk antrean, jadi ketiga container harus aktif sebelum API dan worker dijalankan.
+Prerequisites: Go 1.26, Docker, dan PowerShell (`pwsh` di Linux/macOS) untuk `scripts/migrate.ps1`. API memeriksa koneksi PostgreSQL dan MongoDB saat start; Redis dipakai untuk queu, jadi ketiga container harus aktif sebelum API dan worker di-run.
 
-Urutan dari awal:
-
-1. Siapkan berkas environment.
+1. Siapkan file environment.
 
    ```bash
    cp .env.example .env
@@ -338,7 +336,7 @@ Urutan dari awal:
    curl http://localhost:8080/api/v1/health
    ```
 
-### Kesehatan, log, dan berhenti
+### Health Check, Log, dan Stop Command
 
 - Status container: `docker compose ps`.
 - Status satu container: `docker inspect --format "{{.State.Health.Status}}" ruangku-postgres` (atau `ruangku-redis`, `ruangku-mongo`).
@@ -347,7 +345,7 @@ Urutan dari awal:
 - Berhenti tanpa menghapus data: `Ctrl+C` di terminal API dan worker, lalu `docker compose stop` (container tetap ada) atau `docker compose down` (container dan network dihapus, **volume tetap**).
 - Jangan memakai `docker compose down -v` atau `docker volume rm` sebagai prosedur setup/update karena keduanya menghapus volume.
 
-### Variabel environment
+### Environment Variables
 
 `APP_ENV` menentukan sumber konfigurasi. Nilai `dev` (bawaan) memakai variabel di tabel pertama; nilai `test` memakai variabel `TEST_*` di tabel kedua. API dan worker menolak start bila variabel yang mereka butuhkan kosong atau bila target test tidak aman.
 
@@ -398,13 +396,13 @@ TEST_ADMIN_EMAIL=admin@ruangku.local
 TEST_ADMIN_PASSWORD=ubah-password-ini
 ```
 
-Berkas `http/auth.http` memakai `admin@ruangku.local` / `admin12345`. Samakan nilai di `.env` dengan berkas itu atau ubah variabel di berkas tersebut. Ganti password bila aplikasi dipakai di luar lingkungan belajar.
+File `http/auth.http` memakai `admin@ruangku.local` / `admin12345`. Samakan nilai di `.env` dengan file itu atau ubah variabel di file tersebut. Ganti password bila aplikasi dipakai di luar lingkungan belajar.
 
-## Cara Menguji
+## Panduan Testing
 
 ### Uji manual dengan REST Client
 
-Buka berkas di folder `http/` dengan ekstensi [REST Client](https://marketplace.visualstudio.com/items?itemName=humao.rest-client) di VS Code, lalu jalankan request satu per satu. Urutan yang disarankan:
+Buka file di folder `http/` dengan ekstensi [REST Client](https://marketplace.visualstudio.com/items?itemName=humao.rest-client) di VS Code, lalu jalankan request satu per satu. Urutan yang disarankan:
 
 1. `auth.http` — registrasi, login, refresh, logout.
 2. `rooms.http` — manajemen ruang dan ketersediaan.
@@ -412,7 +410,7 @@ Buka berkas di folder `http/` dengan ekstensi [REST Client](https://marketplace.
 4. `history.http` — riwayat peminjaman.
 5. `notifications.http` — daftar, jumlah belum dibaca, tandai dibaca. Jalankan setelah `bookings.http` dengan worker aktif; bila daftar masih kosong, ulangi request beberapa saat kemudian.
 
-### Unit test
+### Unit Test
 
 ```bash
 go test ./...
@@ -458,11 +456,11 @@ Data test memakai awalan unik sehingga tidak perlu dihapus. Pembersihan database
 
 ## Batasan
 
-1. Tugas yang gagal masuk ke Redis saat enqueue tidak dapat dipulihkan oleh retry Asynq karena tugas tersebut tidak pernah dibuat.
+1. Task yang gagal masuk ke Redis saat enqueue tidak dapat di-recover oleh retry Asynq karena task tersebut tidak pernah dibuat.
 2. Crash pada API antara commit PostgreSQL dan enqueue menghilangkan notifikasi untuk perubahan itu.
 3. Redis memakai AOF `everysec`, sehingga crash Redis dapat menghilangkan tugas yang diterima sekitar satu detik terakhir.
-4. Peminjaman tetap menjadi sumber kebenaran; notifikasi yang hilang tidak memengaruhi data peminjaman.
-5. Tugas yang kehabisan retry diarsipkan oleh Asynq; belum ada UI atau prosedur pemulihan otomatis.
+4. Peminjaman tetap menjadi source of truth; notifikasi yang hilang tidak memengaruhi data peminjaman.
+5. Task yang kehabisan retry diarsipkan oleh Asynq; belum ada UI atau prosedur pemulihan otomatis.
 6. Urutan notifikasi untuk dua perubahan status yang berdekatan mengikuti `occurred_at` dari API, bukan urutan commit database.
 7. Access token tetap berlaku sampai `exp` setelah logout (paling lama 15 menit).
 8. Dua request refresh paralel dengan token yang sama dianggap pemakaian ulang dan mencabut seluruh keluarga token.
@@ -483,7 +481,7 @@ Data test memakai awalan unik sehingga tidak perlu dihapus. Pembersihan database
 
 | Anggota | Peran | Tanggung jawab |
 |---|---|---|
-| Alfian Rasyid El Fahmi (`ar-elfahmi`) | Git Master (Member A) | Pengaturan repositori, fondasi dan kontrak, Docker Compose, healthcheck, environment, `scripts/migrate.ps1`, penyambungan route, worker, dan Swagger, serta review dan merge. |
+| Alfian Rasyid El Fahmi | Git Master (Member A) | Pengaturan repositori, fondasi dan kontrak, Docker Compose, healthcheck, environment, `scripts/migrate.ps1`, penyambungan route, worker, dan Swagger, serta review dan merge. |
 | Habib Anwash | Developer (Member B) | Siklus hidup peminjaman, log status, producer dan worker notifikasi, integration test, dan konfigurasi typed. |
 | Abdurrahman Adil Ambagi | Developer (Member C) | Manajemen ruang dan ketersediaan, API notifikasi, anotasi Swagger, dan README. |
 | Ahmad Irsyad | Developer (Member D) | Autentikasi, pengguna, riwayat peminjaman, refresh token, dan logout. |
