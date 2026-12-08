@@ -435,7 +435,7 @@ Data test memakai awalan unik sehingga tidak perlu dihapus. Pembersihan database
 
 | Anggota | Peran | Tanggung jawab |
 |---|---|---|
-| A (ar-elfahmi) | Git Master | Setup repo, fondasi dan kontrak, Compose, healthcheck, environment, `scripts/migrate.ps1`, wiring route, worker, dan Swagger, review serta merge |
-| B | Developer | Siklus hidup peminjaman, log status, producer/worker notifikasi, integration test, konfigurasi typed |
-| C | Developer | Manajemen ruang dan ketersediaan, API notifikasi, anotasi Swagger, README |
-| D | Developer | Autentikasi, pengguna, riwayat peminjaman, refresh token dan logout |
+| ar-elfahmi | Git Master | Setup repo, fondasi dan kontrak, Compose, healthcheck, environment, `scripts/migrate.ps1`, wiring route, worker, dan Swagger, review serta merge |
+| habib anwasn | Developer | Siklus hidup peminjaman, log status, producer/worker notifikasi, integration test, konfigurasi typed |
+| adil ambagi | Developer | Manajemen ruang dan ketersediaan, API notifikasi, anotasi Swagger, README |
+| ahmad irsyad | Developer | Autentikasi, pengguna, riwayat peminjaman, refresh token dan logout |
