@@ -2,66 +2,92 @@
 
 RuangKu adalah REST API untuk peminjaman ruangan kampus. Mahasiswa atau dosen mengajukan peminjaman ruang pada rentang waktu tertentu, lalu pengelola menyetujui atau menolaknya. Sistem menjamin dua peminjaman aktif tidak pernah bentrok pada ruang dan waktu yang sama.
 
-Notifikasi dibuat secara asinkron: API menulis tugas ke Redis, lalu worker terpisah menyimpannya ke MongoDB. Token akses diperbarui lewat refresh token yang dirotasi dan dapat dicabut saat logout.
+Notifikasi dibuat secara asinkron: API menulis tugas ke Redis, lalu worker terpisah menyimpannya ke MongoDB. Sesi pengguna dijaga dengan access token berumur pendek serta refresh token sekali pakai yang dirotasi dan dapat dicabut saat logout.
 
-Proyek ini dibuat untuk tugas kelompok mata kuliah Backend Lanjut dengan Go, Fiber, PostgreSQL, Redis, dan MongoDB.
+Proyek ini dikembangkan oleh **Kelompok 3 (Kelas TI-C2)**, D4 Teknik Informatika, Fakultas Vokasi, Universitas Airlangga (2026) untuk mata kuliah Pemrograman Backend Lanjut.
 
 ## Peran
 
 | Peran | Hak akses |
 |---|---|
-| `peminjam` | Mendaftar sendiri. Melihat ruang dan jadwal ketersediaan, mengajukan peminjaman, membatalkan peminjaman miliknya, melihat riwayat dan notifikasi miliknya. |
-| `pengelola` | Menyetujui atau menolak peminjaman, melihat semua peminjaman, melihat log status setiap peminjaman. |
+| `peminjam` | Mendaftar sendiri. Melihat ruang dan jadwal ketersediaan, mengajukan peminjaman, membatalkan peminjaman miliknya, serta melihat riwayat dan notifikasi miliknya. |
+| `pengelola` | Menyetujui atau menolak peminjaman, melihat semua peminjaman dengan filter, dan melihat log status peminjaman. |
 | `admin` | Mengelola data ruang (tambah, ubah, nonaktifkan) dan mengubah peran pengguna. Akun admin pertama dibuat dari `TEST_ADMIN_*` di `.env`. |
+
+Akun yang baru mendaftar selalu berperan `peminjam`, dan peran tersebut hanya dapat diubah oleh `admin` melalui `PATCH /api/v1/users/:id/role`.
 
 ## Fitur
 
-- Registrasi dan login dengan JWT. Akun baru selalu berperan `peminjam`.
-- Access token berumur pendek dan refresh token dirotasi. Logout mencabut seluruh keluarga refresh token.
-- Manajemen ruang oleh admin. Penghapusan bersifat soft delete (`is_active = false`).
-- Cek ketersediaan ruang per tanggal.
-- Pengajuan peminjaman dengan status `pending`, lalu `approved`, `rejected`, atau `cancelled`.
-- Pencegahan bentrok jadwal di level database, sehingga aman terhadap request bersamaan.
-- Log setiap perubahan status, ditulis dalam transaksi yang sama dengan perubahannya.
-- Riwayat peminjaman milik sendiri dan daftar seluruh peminjaman dengan filter.
-- Notifikasi asinkron per perubahan status, disimpan di MongoDB dan idempoten terhadap tugas yang diulang.
-- Format response seragam untuk sukses dan error.
-- Dokumentasi OpenAPI (Swagger UI) yang dihasilkan dari anotasi kode.
+- Registrasi, login, refresh token dengan deteksi pemakaian ulang (*reuse detection*), logout, dan manajemen role pengguna.
+- Manajemen ruang oleh admin dengan penghapusan *soft delete* (`is_active = false`) agar riwayat tetap terbaca.
+- Pengecekan ketersediaan ruang per tanggal (`GET /rooms/:id/availability`).
+- Siklus peminjaman (`pending` -> `approved`, `rejected`, atau `cancelled`) beserta log setiap perubahan status dan pelakunya dalam satu transaksi database.
+- Pencegahan bentrok jadwal di level database (`EXCLUDE USING gist`), sehingga aman terhadap request bersamaan.
+- Riwayat peminjaman milik sendiri dan daftar seluruh peminjaman untuk pengelola dengan filter `status` dan `room_id`.
+- Notifikasi asinkron per perubahan status melalui antrean Redis/Asynq, disimpan di MongoDB dan idempoten terhadap tugas berulang.
+- Format response seragam (`success`, `message`, `data`/`errors`) berbahasa Indonesia serta endpoint `/health`.
+- Dokumentasi OpenAPI (Swagger UI) yang dihasilkan dari anotasi kode dan diverifikasi oleh unit test.
+
+> **Di luar ruang lingkup:** antrean peminjam berdasarkan urutan datang (*waitlist*), cache ketersediaan, *rate limiter*, pola *outbox* untuk pemulihan notifikasi yang hilang saat enqueue, *denylist* access token, pagination daftar, dan antarmuka pengguna (UI).
 
 ## Teknologi
 
-| Komponen | Pilihan |
-|---|---|
-| Bahasa | Go 1.26 |
-| Web framework | Fiber v2 |
-| Database utama | PostgreSQL 16 (driver pgx v5) |
-| Antrean tugas | Redis 7.4 + Asynq |
-| Penyimpanan notifikasi | MongoDB 7.0 (driver mongo-driver v2) |
-| Autentikasi | JWT HS256, password di-hash dengan bcrypt |
-| Dokumentasi API | swag v1.16.6 + gofiber/swagger v1.1.1 |
-| Zona waktu | `Asia/Jakarta` (+07:00) |
-| Infrastruktur lokal | Docker Compose |
+| Komponen | Pilihan | Kegunaan |
+|---|---|---|
+| Bahasa | Go 1.26 | Kompilasi cepat, konkurensi bawaan, dan satu codebase untuk API serta worker. |
+| Web framework | Fiber v2 | Routing ringan dan cepat dengan penanganan error terpusat. |
+| Validasi | go-playground/validator v10 | Validasi struct request beserta pesan error per field. |
+| Database utama | PostgreSQL 16 (driver `pgx/v5`) | Transaksi ACID dan *exclusion constraint* untuk mencegah jadwal bentrok. |
+| Antrean tugas | Redis 7.4 + Asynq | Antrean tugas asinkron dengan retry, backoff, dan persistensi AOF. |
+| Penyimpanan notifikasi | MongoDB 7.0 (`mongo-driver/v2`) | Penyimpanan dokumen notifikasi dengan index unik anti-duplikat. |
+| Autentikasi | JWT HS256 & bcrypt | Access token stateless dan hashing password. |
+| Dokumentasi API | `swag` v1.16.6 + `gofiber/swagger` | Generate dokumen OpenAPI langsung dari anotasi kode. |
+| Zona waktu | `Asia/Jakarta` (+07:00) | Seluruh waktu masuk dan keluar API memakai zona waktu kampus. |
+| Infrastruktur lokal | Docker Compose | Orkestrasi PostgreSQL, Redis, dan MongoDB dengan *healthcheck* dan volume persisten. |
+
+## Arsitektur Sistem & Alur Utama
+
+Sistem dijalankan sebagai dua proses terpisah — **API** (`main.go`) dan **Worker Notifikasi** (`cmd/worker/main.go`) — sehingga kegagalan atau jeda pembuatan notifikasi tidak menghambat maupun menggagalkan data peminjaman.
+
+```mermaid
+flowchart LR
+    Client -->|HTTP REST| API
+    API -->|Transaksi + Exclusion Constraint| PostgreSQL[(PostgreSQL)]
+    API -->|Enqueue setelah commit| Redis[(Redis / Asynq)]
+    Redis -->|Consume + Retry Backoff| Worker[Worker Notifikasi]
+    Worker -->|Idempotent Insert| MongoDB[(MongoDB)]
+    API -->|Baca & Tandai Dibaca| MongoDB
+```
+
+Mekanisme kunci pada sistem:
+
+1. **Pencegahan bentrok & konsistensi status:** PostgreSQL menolak jadwal bentrok secara atomik via constraint `EXCLUDE USING gist` pada `(room_id, tstzrange(start_time, end_time, '[)'))`. Perubahan status memakai *conditional update* (memastikan status belum berubah sejak dibaca) dan menulis `booking_logs` dalam satu transaksi.
+2. **Notifikasi asinkron & idempoten:** Tugas dikirim setelah transaksi PostgreSQL commit dengan ID `booking-{id}-{status}`. MongoDB memiliki index unik `(booking_id, status)` sehingga pengiriman ulang tidak membuat duplikat. Worker mengulang hingga 5 kali dengan backoff jika MongoDB belum siap, atau langsung `SkipRetry` jika payload rusak/status tidak dikenal.
+3. **Autentikasi & rotasi refresh token:** Access token berlaku singkat (15 menit) dan refresh token (7 hari) bersifat sekali pakai dalam satu keluarga token (`refresh_families`). Pemakaian ulang token yang sudah dipakai mencabut seluruh keluarga token; saat refresh, role dan email selalu diambil ulang dari database.
 
 ## Struktur Proyek
 
-Arsitekturnya Clean Architecture tanpa controller/handler. Method service menerima `*fiber.Ctx` dan langsung menjadi endpoint.
+Arsitekturnya memakai pendekatan *Clean Architecture* tanpa lapisan controller/handler terpisah: method pada `app/service` menerima `*fiber.Ctx` dan langsung didaftarkan sebagai endpoint.
 
 ```
-main.go            wiring dependency dan menjalankan server
-cmd/worker/        entry point worker notifikasi
-route/             daftar route dan middleware per route
-middleware/        RequireAuth, RequireRole
-helper/            response, error, validator, JWT, password
-config/            konfigurasi typed dari environment, konfigurasi Fiber
-database/          koneksi PostgreSQL dan MongoDB
-migrations/        skema database (001_init.sql, 002_refresh_tokens.sql)
-queue/             producer, worker, dan kontrak tugas Asynq
-app/model/         struct request, response, dan entitas
-app/repository/    akses database (SQL dan MongoDB)
-app/service/       aturan bisnis dan endpoint
-apidocs/           hasil generate Swagger (jangan diedit manual)
-scripts/           migrate.ps1
-http/              berkas uji REST Client
+main.go                       wiring dependency dan menjalankan server API
+cmd/worker/                   entry point worker notifikasi Asynq
+route/                        daftar route dan middleware per route (/api/v1)
+middleware/                   RequireAuth (JWT) dan RequireRole
+helper/                       response envelope, AppError, validator, JWT, password
+config/                       konfigurasi typed dari environment dan setup Fiber
+database/                     koneksi PostgreSQL dan MongoDB
+migrations/                   skema database (001_init.sql, 002_refresh_tokens.sql)
+queue/                        producer, worker, dan kontrak tugas Asynq
+app/model/                    struct request, response, dan entitas domain
+app/repository/               akses data PostgreSQL dan MongoDB + TxManager
+app/service/                  aturan bisnis dan endpoint HTTP
+apidocs/                      hasil generate Swagger (jangan diedit manual)
+swagger_info.go               metadata utama Swagger
+swagger_coverage_test.go      test sinkronisasi route dan dokumen Swagger
+testutil/                     guard environment dan helper integration test
+scripts/                      migrate.ps1
+http/                         berkas uji manual REST Client (.http)
 ```
 
 ## Desain Database
@@ -134,12 +160,12 @@ erDiagram
 
 Aturan penting di level database:
 
-- `bookings` memakai constraint `EXCLUDE USING gist` pada `room_id` dan rentang waktu `[start_time, end_time)`. Hanya peminjaman `pending` dan `approved` yang memblokir ruang. Peminjaman 10.00-12.00 dan 12.00-14.00 tidak bentrok.
+- `bookings` memakai constraint `EXCLUDE USING gist` pada `room_id` dan rentang waktu `[start_time, end_time)`. Hanya peminjaman `pending` dan `approved` yang memblokir ruang. Peminjaman 10.00–12.00 dan 12.00–14.00 tidak bentrok.
 - `start_time` harus lebih kecil dari `end_time`.
 - Foreign key `bookings` memakai `ON DELETE RESTRICT`. Log ikut terhapus bila peminjamannya dihapus (`ON DELETE CASCADE`).
 - Database hanya menyimpan `jti` dan metadata refresh token, bukan nilai tokennya. Token yang sudah dipakai tidak dapat dipakai ulang; pemakaian ulang mencabut seluruh keluarga token.
 
-Notifikasi disimpan di koleksi MongoDB `notifications` dengan index unik `(booking_id, status)` sebagai pengaman duplikat dan index `(user_id, created_at desc)` untuk daftar per pengguna.
+Notifikasi disimpan di koleksi MongoDB `notifications` (`id`, `user_id`, `booking_id`, `status`, `title`, `message`, `is_read`, `created_at`, `read_at`) dengan index unik `(booking_id, status)` sebagai pengaman duplikat dan index `(user_id, created_at desc)` untuk daftar per pengguna.
 
 ### Status peminjaman
 
@@ -150,42 +176,44 @@ Notifikasi disimpan di koleksi MongoDB `notifications` dengan index unik `(booki
 | `pending` ke `cancelled` | peminjam pemilik |
 | `approved` ke `cancelled` | peminjam pemilik |
 
-Perubahan lain ditolak dengan 409. Setiap perubahan yang berhasil menghasilkan satu tugas notifikasi.
+Perubahan lain ditolak dengan `409`. Setiap perubahan yang berhasil menghasilkan satu tugas notifikasi.
 
 ## Daftar Endpoint
 
 Semua endpoint berada di bawah `/api/v1`. Endpoint selain `/health`, `/auth/register`, `/auth/login`, dan `/auth/refresh` membutuhkan header `Authorization: Bearer <access_token>`.
 
-| Method | Path | Akses | Pemilik |
+| Method | Path | Akses | Fungsi |
 |---|---|---|---|
-| GET | `/health` | publik | A |
-| POST | `/auth/register` | publik | D |
-| POST | `/auth/login` | publik | D |
-| POST | `/auth/refresh` | publik (memakai refresh token) | D |
-| POST | `/auth/logout` | semua peran | D |
-| GET | `/auth/me` | semua peran | D |
-| PATCH | `/users/:id/role` | admin | D |
-| GET | `/rooms` | semua peran | C |
-| GET | `/rooms/:id` | semua peran | C |
-| POST | `/rooms` | admin | C |
-| PUT | `/rooms/:id` | admin | C |
-| DELETE | `/rooms/:id` | admin | C |
-| GET | `/rooms/:id/availability?date=YYYY-MM-DD` | semua peran | C |
-| POST | `/bookings` | peminjam | B |
-| PATCH | `/bookings/:id/cancel` | peminjam pemilik | B |
-| PATCH | `/bookings/:id/approve` | pengelola | B |
-| PATCH | `/bookings/:id/reject` | pengelola | B |
-| GET | `/bookings/:id/logs` | pemilik atau pengelola | B |
-| GET | `/bookings/mine?status=` | peminjam | D |
-| GET | `/bookings?status=&room_id=` | pengelola | D |
-| GET | `/notifications?is_read=` | semua peran | C |
-| GET | `/notifications/unread-count` | semua peran | C |
-| PATCH | `/notifications/:id/read` | semua peran | C |
-| PATCH | `/notifications/read-all` | semua peran | C |
+| GET | `/health` | publik | Cek kesehatan service dan koneksi database |
+| POST | `/auth/register` | publik | Registrasi pengguna baru (role `peminjam`) |
+| POST | `/auth/login` | publik | Login dan mendapatkan pasangan token |
+| POST | `/auth/refresh` | publik (memakai refresh token) | Rotasi refresh token dan access token baru |
+| POST | `/auth/logout` | semua peran | Mencabut keluarga refresh token sesi aktif |
+| GET | `/auth/me` | semua peran | Profil pengguna yang sedang login |
+| PATCH | `/users/:id/role` | admin | Mengubah role pengguna |
+| GET | `/rooms` | semua peran | Daftar ruang aktif |
+| GET | `/rooms/:id` | semua peran | Detail ruang |
+| POST | `/rooms` | admin | Menambah ruang baru |
+| PUT | `/rooms/:id` | admin | Mengubah data ruang |
+| DELETE | `/rooms/:id` | admin | Menonaktifkan ruang (*soft delete*) |
+| GET | `/rooms/:id/availability?date=YYYY-MM-DD` | semua peran | Cek jadwal terpesan ruang pada tanggal tertentu |
+| POST | `/bookings` | peminjam | Mengajukan peminjaman ruang |
+| PATCH | `/bookings/:id/cancel` | peminjam pemilik | Membatalkan peminjaman milik sendiri |
+| PATCH | `/bookings/:id/approve` | pengelola | Menyetujui peminjaman `pending` |
+| PATCH | `/bookings/:id/reject` | pengelola | Menolak peminjaman `pending` |
+| GET | `/bookings/:id/logs` | pemilik atau pengelola | Melihat riwayat log perubahan status |
+| GET | `/bookings/mine?status=` | peminjam | Riwayat peminjaman milik sendiri |
+| GET | `/bookings?status=&room_id=` | pengelola | Daftar seluruh peminjaman dengan filter |
+| GET | `/notifications?is_read=` | semua peran | Daftar notifikasi milik pengguna |
+| GET | `/notifications/unread-count` | semua peran | Jumlah notifikasi belum dibaca |
+| PATCH | `/notifications/:id/read` | semua peran | Menandai satu notifikasi sudah dibaca |
+| PATCH | `/notifications/read-all` | semua peran | Menandai semua notifikasi sudah dibaca |
 
 Swagger UI tersedia di `/api/v1/swagger/index.html` dan tidak dihitung sebagai endpoint API.
 
-Contoh response sukses dan error:
+### Format respons & konvensi status HTTP
+
+Seluruh respons (kecuali `204`) memakai envelope seragam `{ "success", "message", "data" | "errors" }`:
 
 ```json
 { "success": true, "message": "ruang berhasil dibuat", "data": { "id": 1, "code": "LAB-01" } }
@@ -195,7 +223,7 @@ Contoh response sukses dan error:
 { "success": false, "message": "data tidak valid", "errors": { "capacity": "wajib diisi" } }
 ```
 
-Response login berisi access token dan refresh token:
+Response login dan refresh mengembalikan pasangan access token dan refresh token:
 
 ```json
 {
@@ -210,7 +238,17 @@ Response login berisi access token dan refresh token:
 }
 ```
 
-Response `204` tidak memiliki body.
+| Status | Penggunaan |
+|---|---|
+| `200` / `201` | Permintaan berhasil / resource baru berhasil dibuat (`201` menyertakan header `Location`). |
+| `204` | Berhasil tanpa response body (misalnya `/auth/logout` dan `DELETE /rooms/:id`). |
+| `400` | Body JSON, parameter path/query, atau aturan input tidak memenuhi syarat. |
+| `422` | Kegagalan validasi struct beserta rincian error per field pada `errors`. |
+| `401` | Kredensial login salah, token tidak ada, kedaluwarsa, atau refresh token ditolak. |
+| `403` | Peran atau kepemilikan resource tidak diizinkan. |
+| `404` | Resource tidak ditemukan (termasuk notifikasi milik pengguna lain agar tidak bocor). |
+| `409` | Duplikat kode/email, jadwal bentrok, atau transisi status tidak diizinkan. |
+| `500` / `503` | Kesalahan internal (detail hanya masuk log) / database tidak dapat dihubungi pada `/health`. |
 
 ## Dokumentasi API (Swagger)
 
@@ -431,11 +469,21 @@ Data test memakai awalan unik sehingga tidak perlu dihapus. Pembersihan database
 9. Masa berlaku refresh token bergulir setiap rotasi; belum ada batas umur absolut untuk satu keluarga token.
 10. Redis dan MongoDB lokal berjalan tanpa autentikasi dan hanya terikat ke `127.0.0.1`. Hanya untuk pengembangan.
 
+## Pengembangan Selanjutnya
+
+- Menambahkan pola *outbox* atau proses rekonsiliasi agar notifikasi yang gagal enqueue dapat dipulihkan.
+- Menambahkan batas umur absolut untuk keluarga refresh token serta *denylist* access token saat logout.
+- Menambahkan pagination pada daftar peminjaman dan daftar notifikasi.
+- Mengaktifkan autentikasi pada Redis dan MongoDB untuk lingkungan produksi.
+- Menyediakan prosedur atau antarmuka untuk meninjau ulang tugas notifikasi yang diarsipkan Asynq.
+
 ## Anggota Tim
+
+**Kelompok 3 — Kelas TI-C2** (D4 Teknik Informatika, Universitas Airlangga)
 
 | Anggota | Peran | Tanggung jawab |
 |---|---|---|
-| A (ar-elfahmi) | Git Master | Setup repo, fondasi dan kontrak, Compose, healthcheck, environment, `scripts/migrate.ps1`, wiring route, worker, dan Swagger, review serta merge |
-| B | Developer | Siklus hidup peminjaman, log status, producer/worker notifikasi, integration test, konfigurasi typed |
-| C | Developer | Manajemen ruang dan ketersediaan, API notifikasi, anotasi Swagger, README |
-| D | Developer | Autentikasi, pengguna, riwayat peminjaman, refresh token dan logout |
+| Alfian Rasyid El Fahmi (`ar-elfahmi`) | Git Master (Member A) | Pengaturan repositori, fondasi dan kontrak, Docker Compose, healthcheck, environment, `scripts/migrate.ps1`, penyambungan route, worker, dan Swagger, serta review dan merge. |
+| Habib Anwash | Developer (Member B) | Siklus hidup peminjaman, log status, producer dan worker notifikasi, integration test, dan konfigurasi typed. |
+| Abdurrahman Adil Ambagi | Developer (Member C) | Manajemen ruang dan ketersediaan, API notifikasi, anotasi Swagger, dan README. |
+| Ahmad Irsyad | Developer (Member D) | Autentikasi, pengguna, riwayat peminjaman, refresh token, dan logout. |
