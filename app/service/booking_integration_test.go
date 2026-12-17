@@ -7,11 +7,11 @@
 //
 // Menjalankan (lihat bagian 8.6):
 //
-//	terminal 1 (API) : APP_PORT=8081, DB_URL ke ruangku_test, REDIS_DB=15,
-//	                   MONGO_DB=ruangku_test, JWT_SECRET, JWT_REFRESH_SECRET,
-//	                   ADMIN_EMAIL/ADMIN_PASSWORD, lalu `go run .`
-//	terminal 2 (worker, hanya untuk B-I5) : REDIS_DB=15, MONGO_DB=ruangku_test,
-//	                   lalu `go run ./cmd/worker`
+//	terminal 1 (API) : set APP_ENV=test (membaca TEST_API_URL, TEST_DB_URL,
+//	                   TEST_REDIS_*, TEST_MONGO_*, TEST_ADMIN_*), plus
+//	                   JWT_SECRET dan JWT_REFRESH_SECRET, lalu `go run .`
+//	terminal 2 (worker, hanya untuk B-I5) : set APP_ENV=test, lalu
+//	                   `go run ./cmd/worker`
 //	terminal 3 (test) : set TEST_*, lalu
 //	                   `go test -tags integration ./app/service -run BI -count=1`
 //
@@ -493,7 +493,7 @@ func TestBI5_EndToEndNotifications(t *testing.T) {
 	rival := bkRegister(t, env, "rival")
 	roomID := bkRoom(t, env, adminToken)
 	start, end := bkSlot(1)
-	const workerHint = "pastikan worker test berjalan (go run ./cmd/worker dengan REDIS_DB=15 dan MONGO_DB=ruangku_test)"
+	const workerHint = "pastikan worker test berjalan (APP_ENV=test go run ./cmd/worker)"
 
 	booking := bkCreate(t, env, owner.Token, roomID, start, end)
 	pendingFilter := bson.M{"booking_id": booking.ID, "user_id": owner.ID, "status": model.StatusPending}

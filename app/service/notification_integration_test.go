@@ -6,9 +6,8 @@
 //
 // Menjalankan (lihat bagian 8.6):
 //
-//	1 terminal : jalankan API dengan konfigurasi test, misalnya APP_PORT=8081,
-//	             DB_URL ke ruangku_test, REDIS_DB=15, MONGO_DB=ruangku_test,
-//	             lalu `go run .`
+//	1 terminal : jalankan API dengan konfigurasi test: set APP_ENV=test
+//	             (membaca TEST_*; port dari TEST_API_URL), lalu `go run .`
 //	2 terminal : set TEST_* (TEST_MONGO_DB=ruangku_test, dst.), lalu
 //	             `go test -tags integration ./app/service -count=1`
 //

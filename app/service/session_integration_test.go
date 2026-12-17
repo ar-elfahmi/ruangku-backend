@@ -6,9 +6,8 @@
 //
 // Menjalankan (lihat juga bagian 8.6 dokumen Phase 2):
 //
-//	1 terminal : set APP_PORT=8081, DB_URL (ruangku_test), REDIS_DB=15,
-//	             MONGO_DB=ruangku_test, JWT_SECRET & JWT_REFRESH_SECRET,
-//	             lalu `go run .`
+//	1 terminal : set APP_ENV=test (membaca TEST_*; port dari TEST_API_URL),
+//	             JWT_SECRET & JWT_REFRESH_SECRET, lalu `go run .`
 //	2 terminal : set TEST_API_URL, TEST_DB_URL, TEST_REDIS_ADDR,
 //	             TEST_REDIS_DB=15, TEST_MONGO_URI, TEST_MONGO_DB,
 //	             TEST_ADMIN_EMAIL, TEST_ADMIN_PASSWORD, lalu
